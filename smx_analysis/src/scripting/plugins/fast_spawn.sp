@@ -56,15 +56,14 @@ public void OnConfigsExecuted()
 //
 //   * 单人战役里死亡 = 读档, 不是重生。零秒重生会把玩家从刚读的档里拽出来,
 //     剥武器更会直接毁掉手上的装备。
-//   * FS_OnTakeDamage 的「致死前先剥武器」是为 DM 的武器掉落问题写的。它有一个
-//     前提: 判致死用的必须已经是**最终**伤害。若场上还有别的插件也挂
-//     SDKHook_OnTakeDamage 做伤害减免(例如把跌落伤害封顶), 回调按 SDKHook()
-//     注册顺序 = 插件加载顺序执行, 字母序在前的 BMAG 会先看到**未减免**的原始
-//     伤害 → 「高空落地本来最多只掉 10 HP」被误判成致死, 武器先被 RemoveEntity,
-//     那个插件随后才把伤害压下去 → 玩家活着但两手空空。
-//     实测现象就是「跌落伤害过大致死时武器模型消失」。
-//     与任何具体插件无关, 是加载顺序决定的通用风险; 战役地图整张图关掉本插件
-//     (见下)正是为了绕开这一类跨插件冲突。
+//   * 死亡时的武器处理(FS_OnTakeDamageAlivePost)是为 DM 的武器掉落问题写的。
+//     它必须挂在伤害**结算之后**并按血量判断真死。早期版本挂在结算前的
+//     OnTakeDamage 里、用「原始 damage >= 血量」预测致死 —— 只要场上有别的插件
+//     做伤害减免(例如把跌落伤害封顶), 原始伤害会被误判成致死, 武器提前剥光,
+//     而玩家其实还活着: 「受到高伤害后身上的武器消失」。这正是该 bug 的根因,
+//     现已改为 Post + GetClientHealth() <= 0。
+//     回调按 SDKHook() 注册顺序 = 插件加载顺序执行, 结算前拿到的必然是未减免的
+//     原始值 —— 所以这不是"挑个好顺序"能解决的问题, 只能换判定点。
 //
 // 判据: 战役地图全部形如 bm_c<数字>*(bm_c0a0a … bm_c5a1a); DM 侧地图是
 // dm_*/de_*/bm_bunnyrace_beta2, **没有任何地图以 bm_c<数字> 开头**, 所以前缀
@@ -171,7 +170,15 @@ public Action Cmd_FastSpawn(int client, int args)
 public void OnClientPutInServer(int client)
 {
 	g_fDeathTime[client] = 0.0;
-	SDKHook(client, SDKHook_OnTakeDamage, FS_OnTakeDamage);
+	// 判定点必须是 OnTakeDamageAlive 的 **Post**, 不能是 OnTakeDamage:
+	// OnTakeDamage 在伤害结算**之前**跑, 里面的 damage 是未经其他回调处理的
+	// 原始值。若有别的插件做伤害减免(或将来加护甲), 原始伤害 >= 血量会被
+	// 误判成致死 → 武器被提前剥光, 而玩家其实还活着。Post 里血量已经是最终值,
+	// GetClientHealth() <= 0 就是"真的死了"。
+	if (!SDKHookEx(client, SDKHook_OnTakeDamageAlivePost, FS_OnTakeDamageAlivePost))
+	{
+		LogError("[fast_spawn] SDKHook_OnTakeDamageAlivePost failed on client %d", client);
+	}
 }
 
 public void OnClientDisconnect(int client)
@@ -206,8 +213,8 @@ public Action Event_Death(Event event, const char[] name, bool dontBroadcast)
 // 修法: player_spawn 先于 GiveDefaultItems, 在这里给玩家挂 FL_NOTARGET, 使上面的
 // 门第二项 !(FL_NOTARGET) 为 false → 整条门为 false → 绕过 FVisible 直接装备;
 // 下一帧 RequestFrame 再清掉。FL_NOTARGET 只影响这一帧的视线/AI 判定, HL2MP
-// 无 NPC 敌人(全是玩家), 无副作用。仅在 FS_Active() 为真时生效(与死亡前剥武器
-// 的 FS_OnTakeDamage 一致; 比赛期 bms_match 置 sm_fastspawn=0, 单人战役由
+// 无 NPC 敌人(全是玩家), 无副作用。仅在 FS_Active() 为真时生效(与死亡时的
+// FS_OnTakeDamageAlivePost 一致; 比赛期 bms_match 置 sm_fastspawn=0, 单人战役由
 // FS_Campaign() 关掉, 两种情况都不干预)。
 public Action Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast)
 {
@@ -239,54 +246,109 @@ void FS_ClearNoTarget(any iUserID)
 	SetEntityFlags(client, GetEntityFlags(client) & ~FL_NOTARGET);
 }
 
-// 致命一击到达时(在 CBaseCombatCharacter::Event_Killed 把 m_hActiveWeapon 掉到
-// 地上之前)剥掉受害者全部武器, 让武器"被移除"而不是"被掉落"。根因: HL2DM 原生
-// 死亡流程 Event_Killed 会调用 Weapon_Drop(m_hActiveWeapon)(basecombatcharacter.cpp),
-// 0 秒重生下每次死亡都掉一把主动武器堆在地上, 直到 adv_weapon_cleaner 每 10s
-// sweep 才清掉。这里在死亡前(OnTakeDamage 先于 Event_Killed)把武器剥光, 死亡时
-// m_hActiveWeapon 已是 NULL → Weapon_Drop 空转 → 不落地。顺带修掉"非主动武器跨
-// 死亡被保留"(PlayerDeathThink 被 Spawn 的 SetThink(NULL) 取消、RemoveAllItems
-// 没跑)的问题, 让重生回到 HL2DM 正常语义: 死后武器清空、重生刷默认装备。
+// 致命伤害结算**之后**才处理武器, 用血量判断真死。
+//
+// 为什么不能在 OnTakeDamage(结算前)里按原始伤害预测: 那道回调拿到的是未经其他
+// 回调处理的 damage, 任何伤害减免(别的插件 / 将来的护甲)都会让 "原始伤害 >= 血量"
+// 误判成致死, 结果是玩家明明没死, 身上的武器却被提前剥光了 —— 就是"受到高伤害后
+// 武器消失"那个 bug。Post 里血量已是最终值, GetClientHealth() <= 0 才是真死。
+//
+// 死亡时的行为:
+//   - 真人: 武器**掉到地上**(还能捡回来), 而不是直接销毁。
+//   - bot:  只删非手持的武器; 手持那把留给原生 Event_Killed 掉落。
+// 手雷/蚁狮/遥控炸弹/绊雷是捡来的消耗品, Drop() 对它们不产生可拾取实体, 留在身上。
 // 只在 FS_Active() 为真时生效 —— 比赛期 bms_match 把 sm_fastspawn 置 0(保留正常
-// 掉落/拾取), 单人战役由 FS_Campaign() 关掉(这条剥武器在「别的插件做伤害减免」
-// 时会把减免前的原始伤害误判成致死, 见文件头那段说明)。
-public Action FS_OnTakeDamage(int victim, int &attacker, int &inflictor, float &damage, int &damagetype, int &weapon, float damageForce[3], float damagePosition[3], int damagecustom)
+// 掉落/拾取), 单人战役由 FS_Campaign() 关掉。
+public void FS_OnTakeDamageAlivePost(int victim, int attacker, int inflictor, float damage, int damagetype, int weapon, const float damageForce[3], const float damagePosition[3], int damagecustom)
 {
 	if (!FS_Active())
 	{
-		return Plugin_Continue;
+		return;
 	}
 
 	if (victim < 1 || victim > MaxClients || !IsClientInGame(victim))
 	{
-		return Plugin_Continue;
+		return;
 	}
 
-	if (!IsPlayerAlive(victim))
+	// 还活着: 什么都不做。
+	if (GetClientHealth(victim) > 0)
 	{
-		return Plugin_Continue;
+		return;
 	}
 
-	// BM DM 玩家出生无护甲(EquipSuit 只置 m_bWearingSuit, hl2mp 代码里从未给
-	// m_ArmorValue 赋值), 所以 damage >= health 就是精确的致死判定, 无需考虑
-	// HEV 减伤。
-	if (damage >= float(GetClientHealth(victim)))
+	// bot 不铺满一地武器: 只留原生掉落(Event_Killed 掉"当前手持"那一把), 其余
+	// 槽位直接删掉 —— 0 秒重生在 PlayerDeathThink 之前就 Spawn() 了, 旧武器不会
+	// 像原生那样被 RemoveAllItems 清掉; 重生时 GiveDefaultItems 对已拥有的武器走
+	// dedup 不再补发, 偏偏 m_hActiveWeapon 已被死亡清空 → bot 两手空空。
+	if (IsFakeClient(victim))
 	{
-		FS_StripWeapons(victim);
+		FS_RemoveNonActiveWeapons(victim);
+		return;
 	}
 
-	return Plugin_Continue;
+	FS_DropWeapons(victim);
 }
 
-void FS_StripWeapons(int client)
+void FS_RemoveNonActiveWeapons(int client)
+{
+	int iActive = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
+
+	for (int slot = 0; slot <= 5; slot++)
+	{
+		int weapon = GetPlayerWeaponSlot(client, slot);
+
+		if (weapon == -1 || weapon == iActive)
+		{
+			continue;
+		}
+
+		char sClass[64];
+		GetEntityClassname(weapon, sClass, sizeof(sClass));
+
+		if (FS_IsCarriedItem(sClass))
+		{
+			continue;
+		}
+
+		RemovePlayerItem(client, weapon);
+		RemoveEntity(weapon);
+	}
+}
+
+// 手雷/蚁狮/遥控炸弹/绊雷是捡来的消耗品, 不是可以扔地上再捡回来的枪: Drop() 对
+// 它们不产生可拾取的世界实体, FS_DropWeapons 会落到 RemoveEntity 分支, 等于死亡
+// 时被静默删掉。DM 地图上的补给是 item_weapon_frag 这类一次性拾取物, 删了就再也
+// 拿不到, 所以这些留在身上, 枪照常掉。
+bool FS_IsCarriedItem(const char[] sClass)
+{
+	return StrEqual(sClass, "weapon_frag") || StrEqual(sClass, "weapon_snark")
+		|| StrEqual(sClass, "weapon_satchel") || StrEqual(sClass, "weapon_tripmine");
+}
+
+void FS_DropWeapons(int client)
 {
 	for (int slot = 0; slot <= 5; slot++)
 	{
 		int weapon;
 		while ((weapon = GetPlayerWeaponSlot(client, slot)) != -1)
 		{
-			RemovePlayerItem(client, weapon);
-			RemoveEntity(weapon);
+			char sClass[64];
+			GetEntityClassname(weapon, sClass, sizeof(sClass));
+
+			if (FS_IsCarriedItem(sClass))
+			{
+				break;
+			}
+
+			SDKHooks_DropWeapon(client, weapon);
+
+			// 掉不下来的(伪武器/没有 owner 的)直接移除, 别在这里打转。
+			if (GetPlayerWeaponSlot(client, slot) == weapon)
+			{
+				RemovePlayerItem(client, weapon);
+				RemoveEntity(weapon);
+			}
 		}
 	}
 }
