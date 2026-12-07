@@ -17,27 +17,6 @@ ConVar g_hDisconnectMsg;
 
 char g_sCountry[MAXPLAYERS + 1][46];
 
-// 单人战役判据 (与 fast_spawn / bms_match 同一条规则: 地图名 bm_c<数字>*).
-// [CONNECT]/[DISCONNECT] 是死斗服的进服提示, 单人战役不该出现在聊天框里。
-// -1 = 本图还没判过, 0 = 死斗, 1 = 战役.
-int g_iMapCampaign = -1;
-
-bool IsCampaignMap()
-{
-	if (g_iMapCampaign == -1) {
-		char sMap[PLATFORM_MAX_PATH];
-		GetCurrentMap(sMap, sizeof(sMap));
-		g_iMapCampaign = (strncmp(sMap, "bm_c", 4) == 0
-			&& sMap[4] >= '0' && sMap[4] <= '9') ? 1 : 0;
-	}
-	return g_iMapCampaign == 1;
-}
-
-public void OnMapStart()
-{
-	g_iMapCampaign = -1;
-}
-
 public void OnPluginStart()
 {
 	g_hConnectMsg = CreateConVar("sm_connectmsg", "1", "Shows a connect message in the chat once a player joins.", FCVAR_NOTIFY);
@@ -78,11 +57,6 @@ public void OnClientDisconnect(int client)
 		return;
 	}
 
-	if (IsCampaignMap())
-	{
-		return;
-	}
-
 	char name[MAX_NAME_LENGTH];
 	GetClientName(client, name, sizeof(name));
 
@@ -95,11 +69,6 @@ public void OnClientDisconnect(int client)
 public void OnClientPostAdminCheck(int client)
 {
 	if (!g_hConnectMsg.BoolValue || client < 1 || client > MaxClients)
-	{
-		return;
-	}
-
-	if (IsCampaignMap())
 	{
 		return;
 	}

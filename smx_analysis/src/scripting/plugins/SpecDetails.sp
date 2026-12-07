@@ -80,20 +80,6 @@ void init_kd(int client)
 	g_fLastShown[client] = 0.0;
 }
 
-bool IsStatusPageActive()
-{
-	// bms_match 的状态页在自己的 1Hz 计时器里维护这个信标(战役图/赛后为 0,
-	// 那时这里照常显示)。插件还没加载完时 cvar 不存在, 当作不活跃。
-	static ConVar hStatusActive;
-
-	if (hStatusActive == null)
-	{
-		hStatusActive = FindConVar("bms_status_active");
-	}
-
-	return hStatusActive != null && hStatusActive.BoolValue;
-}
-
 public void OnPlayerRunCmdPost(int client, int buttons, int impulse, const float vel[3], const float angles[3], int weapon, int subtype, int cmdnum, int tickcount, int seed, const int mouse[2])
 {
 	if (!g_CvarEnabled.BoolValue)
@@ -109,16 +95,6 @@ public void OnPlayerRunCmdPost(int client, int buttons, int impulse, const float
 	if (!IsClientObserver(client))
 	{
 		g_iLastObserverTarget[client] = -1;
-		return;
-	}
-
-	// 状态页已经在屏幕上写了被观察者的名字/K/D/HP/护甲/武器, 这块面板再弹
-	// 出来就是同一份信息摆两处(而且只停 3 秒)。让位即可; 目标改成 -1 以便
-	// 状态页关掉后能立刻重新弹一次。
-	if (IsStatusPageActive())
-	{
-		g_iLastObserverTarget[client] = -1;
-		g_fLastShown[client] = 0.0;
 		return;
 	}
 

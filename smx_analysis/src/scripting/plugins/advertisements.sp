@@ -47,25 +47,6 @@ ConVar g_hRandom;
 Handle g_hTimer;
 bool g_bWelcomeShown[MAXPLAYERS + 1];
 
-// 单人战役判据 (与 fast_spawn / bms_match 同一条规则: 地图名 bm_c<数字>*).
-// 本插件播的全是死斗服内容 (欢迎语 + 定时广告), 战役里整块静默。
-// -1 = 本图还没判过, 0 = 死斗, 1 = 战役.
-int g_iMapCampaign = -1;
-
-bool IsCampaignMap()
-{
-    if (g_iMapCampaign == -1) {
-        char sMap[PLATFORM_MAX_PATH];
-        GetCurrentMap(sMap, sizeof(sMap));
-        g_iMapCampaign = (strncmp(sMap, "bm_c", 4) == 0
-            && sMap[4] >= '0' && sMap[4] <= '9') ? 1 : 0;
-        LogMessage("[advertisements] map \"%s\" -> %s", sMap, g_iMapCampaign
-            ? "singleplayer campaign: advertisements disabled"
-            : "deathmatch: advertisements enabled");
-    }
-    return g_iMapCampaign == 1;
-}
-
 
 /**
  * Plugin Forwards
@@ -150,7 +131,9 @@ public int MenuHandler_DoNothing(Menu menu, MenuAction action, int param1, int p
 public Action Timer_DisplayAd(Handle timer, Handle data)
 {
     if (!g_hEnabled.BoolValue) {
-        return;
+        // Action-returning timer callback: a bare `return;` is an error as of
+        // SourcePawn 1.12 (was a warning). Plugin_Continue keeps the timer.
+        return Plugin_Continue;
     }
 
     Advertisement ad;
@@ -354,16 +337,11 @@ void ProcessVariables(const char[] message, char[] buffer, int maxlength)
 void RestartTimer()
 {
     delete g_hTimer;
-    if (IsCampaignMap()) {
-        return;
-    }
     g_hTimer = CreateTimer(float(g_hInterval.IntValue), Timer_DisplayAd, _, TIMER_REPEAT);
 }
 
 public void OnMapStart()
 {
-    g_iMapCampaign = -1;
-
     for (int i = 1; i <= MaxClients; i++) {
         g_bWelcomeShown[i] = false;
     }
@@ -378,9 +356,6 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
 {
     int iClient = GetClientOfUserId(event.GetInt("userid"));
     if (iClient < 1 || iClient > MaxClients || !IsClientInGame(iClient) || IsFakeClient(iClient)) {
-        return;
-    }
-    if (IsCampaignMap()) {
         return;
     }
     if (g_bWelcomeShown[iClient]) {

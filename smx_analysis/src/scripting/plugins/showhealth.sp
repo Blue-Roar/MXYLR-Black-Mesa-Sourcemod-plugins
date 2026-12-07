@@ -24,25 +24,6 @@ Handle g_hCookieShowHealth;
 
 float g_fLastHurt[MAXPLAYERS + 1];
 
-// 单人战役判据 (与 advertisements / fast_spawn / bms_match 同一条规则:
-// 地图名 bm_c<数字>*). 战役里这块面板只是每秒糊一脸 "Show Health: N",
-// 状态页也不在战役里画, 所以整块静默。
-// -1 = 本图还没判过, 0 = 死斗, 1 = 战役.
-int g_iMapCampaign = -1;
-
-bool IsCampaignMap()
-{
-	if (g_iMapCampaign == -1)
-	{
-		char sMap[PLATFORM_MAX_PATH];
-		GetCurrentMap(sMap, sizeof(sMap));
-		g_iMapCampaign = (strncmp(sMap, "bm_c", 4) == 0
-			&& sMap[4] >= '0' && sMap[4] <= '9') ? 1 : 0;
-	}
-
-	return g_iMapCampaign == 1;
-}
-
 public void OnPluginStart()
 {
 	g_hVersion = CreateConVar("sm_show_health_version", "1.0.2", "Show Health Version", FCVAR_NOTIFY | FCVAR_DONTRECORD);
@@ -138,35 +119,12 @@ bool IsShowHealthEnabledForClient(int client)
 
 public void OnMapStart()
 {
-	g_iMapCampaign = -1;
 	CreateTimer(1.0, Timer_ShowHealth, _, TIMER_REPEAT);
 }
 
 public Action Timer_ShowHealth(Handle timer)
 {
 	if (!g_hEnabled.BoolValue)
-	{
-		return Plugin_Continue;
-	}
-
-	if (IsCampaignMap())
-	{
-		return Plugin_Continue;
-	}
-
-	// bms_match's status page (bms_status_page = 2) owns the hint panel and
-	// draws "Show Health: N" itself as the first line; both writers would
-	// overwrite each other every second. The beacon cvar is maintained by
-	// bms_match's 1 Hz status timer (it reads 0 on campaign maps / after a
-	// match, so health comes back on its own there).
-	static ConVar hStatusActive;
-
-	if (hStatusActive == null)
-	{
-		hStatusActive = FindConVar("bms_status_active");
-	}
-
-	if (hStatusActive != null && hStatusActive.BoolValue)
 	{
 		return Plugin_Continue;
 	}

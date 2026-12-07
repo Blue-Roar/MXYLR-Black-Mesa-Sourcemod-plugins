@@ -28,26 +28,6 @@ public void OnMapStart()
 
 public Action Timer_Update(Handle timer)
 {
-	// bms_match 把状态页挪到 KeyHintText 通道上时, 这里就不要再写同一条
-	// 消息了 —— 两边都是 1Hz/2Hz 地覆盖对方, 玩家只会看到闪烁。
-	// 独立编译(没有 bms_match)时两个 FindConVar 都是 null, 照常工作。
-	static ConVar hKeyHint;
-	static ConVar hStatusActive;
-	static bool bLookedUp;
-
-	if (!bLookedUp)
-	{
-		hKeyHint = FindConVar("bms_status_keyhint");
-		hStatusActive = FindConVar("bms_status_active");
-		bLookedUp = true;
-	}
-
-	if (hKeyHint != null && hKeyHint.BoolValue
-		&& hStatusActive != null && hStatusActive.BoolValue)
-	{
-		return Plugin_Continue;
-	}
-
 	for (int client = 1; client <= MaxClients; client++)
 	{
 		if (!IsClientInGame(client) || IsClientObserver(client))
