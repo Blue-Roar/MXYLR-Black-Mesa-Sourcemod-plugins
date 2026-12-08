@@ -225,7 +225,7 @@ sounds、reservedslots、sql-admin-manager、admin-sql-*、nominations、randomc
 BMAG 只负责 SourceMod 不自带的那部分:自研模块([一](#一bms_match--比赛插件自研)、[二](#二其它自研--深度改造模块))
 与第三方插件(下表)。
 
-### 编在 `BMAG.smx` 里、且官方包没有的(6 个)
+### 编在 `BMAG.smx` 里、且官方包没有的(7 个)
 
 | 模块 | 作用 | 备注 |
 |---|---|---|
@@ -234,7 +234,25 @@ BMAG 只负责 SourceMod 不自带的那部分:自研模块([一](#一bms_match-
 | `motd-fixer` | 延时打开 MOTD(引擎自带 MOTD 触发有时序问题) | 社区插件;用 `clientprefs.ext` 的 cookie 记偏好 |
 | `pause` | 暂停/继续服务器(`sm_pause` / `sm_unpause` / `sm_setpause`) | **第三方插件**(ddhoward `[Any?] Pause The Game` 18.0114.0)。它只注册 `sm_*` 命令并挂引擎 `pause` 命令监听;聊天里的 `!pause` 由 **SourceMod 核心**把 `!x` 转成 `sm_x` 触发,不依赖 `basechat`。比赛内 `!pause` / `!unpause` 由 `bms_match` 接管,两者不要混用 |
 | `showhealth` | 屏幕上显示血量(`sm_show_health` / `sm_show_health_on_hit_only` / `sm_show_health_text_area`) | **第三方插件**;用 `clientprefs.ext` 的 cookie 记"关掉血量显示"的偏好 |
+| `sm_admin_listen_host` | listen server 上把控制台敲的 `sm_admin`(client 0)转发给主机玩家 | 自研补丁模块,见下 |
 | `teamjoinblocker` | 换边封锁(`sm_toggle_join` / `sm_a`) | 社区插件 |
+
+#### `sm_admin_listen_host` — 为什么需要它
+
+官方 `adminmenu.smx` 的 `sm_admin` 只认 in-game 的客户端。listen server(本机开服)上,
+主机在**自己的控制台**敲 `sm_admin` 时命令以 `client 0` 到达,于是永远报
+「Command is in-game only」;经 `FakeClientCommandEx` 转发的封装(如 `sm_a`)同样撞墙。
+专用服务器不受影响。
+
+本仓库**刻意不把 `adminmenu` 编进 BMAG**(否则与用户自装的 `adminmenu.smx` 重复注册
+`sm_admin` 等命令),所以官方那份不能直接改。这个模块改用 `AddCommandListener` 在派发前
+截住 `client == 0` 的 `sm_admin`(且非专用服),用 `FakeClientCommandEx` 换成主机玩家的
+client 重新派发 —— 延迟派发,不会重入自身。
+
+> **上游修掉之后即可删除本模块。** 上游 `adminmenu.sp` 已在自己的源码里修了同一问题
+> (提交 `2059c51`:改 `client = GetListenServerHost()`)。一旦你自装的官方
+> `adminmenu.smx` 也带上了这一修改,把本模块从 `merge.py` 的 `MODULES` 和
+> `ci_check.py` 的 `EXPECTED_MODULES` 里删掉即可。
 
 ### 交给用户自己装的官方插件(19 个)
 

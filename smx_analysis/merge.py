@@ -31,7 +31,7 @@ MODULES = [
     "missing_viewmodel_fix", "motd-fixer",
     "pause", "showhealth", "sm_noearbleed",
     "SpecDetails",
-    "speclist", "teamjoinblocker",
+    "speclist", "teamjoinblocker", "sm_admin_listen_host",
     "bms_match", "textmsg_fix", "spawn_distribute",
 ]
 

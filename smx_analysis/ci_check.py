@@ -34,7 +34,7 @@ EXPECTED_MODULES = [
     "connectmessage", "fast_spawn",
     "missing_viewmodel_fix", "motd-fixer",
     "pause", "showhealth", "sm_noearbleed",
-    "SpecDetails", "speclist", "teamjoinblocker",
+    "SpecDetails", "speclist", "teamjoinblocker", "sm_admin_listen_host",
     "bms_match", "textmsg_fix", "spawn_distribute",
 ]
 

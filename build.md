@@ -55,7 +55,7 @@ CI 的门禁由 `smx_analysis/ci_check.py` 提供,查三件编译器看不见的
 
 ```bash
 cd smx_analysis
-python merge.py          # 生成 src/scripting/BMAG/BMAG.sp(16 模块合并)
+python merge.py          # 生成 src/scripting/BMAG/BMAG.sp(17 模块合并)
 ```
 
 然后用 spcomp 编译(编译器随仓库放在 `dl/` 下):

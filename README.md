@@ -9,7 +9,7 @@ Black Mesa (黑山起源)的 SourceMod **比赛服整合插件**
 > **想直接开服** → **最快是拿 CI 的完整包**:Actions 里下 `BMAG-<sha>.zip`,解压到 `%SRV%\` 就完事
 > (包里 = 仓库 `bms/` + 新编的 `BMAG.smx`)。自己构建也行,见[部署](#部署)。
 > 两者都要先过一遍 [⚠️ 部署前必改清单](#️-部署前必改清单):配置里还带着原服的服务器名、群号、域名。
-> **想改插件** → [构建#从源码构建](build.md#从源码构建),`merge.py` 把 16 个模块合并成一个 `BMAG.sp` 再交给 spcomp 编译。
+> **想改插件** → [构建#从源码构建](build.md#从源码构建),`merge.py` 把 17 个模块合并成一个 `BMAG.sp` 再交给 spcomp 编译。
 > **只想抄某个功能** → [一、`bms_match`](#一bms_match--比赛插件自研) 是自研比赛插件,[二、其它自研模块](#二其它自研--深度改造模块) 列了 9 个深度改造模块。
 
 ---
@@ -68,7 +68,7 @@ Black Mesa (黑山起源)的 SourceMod **比赛服整合插件**
 ├── bms/                          ★ 部署覆盖树 —— 直接覆盖到 %SRV%\bms\
 │   ├── addons/sourcemod/
 │   │   ├── plugins/
-│   │   │   ├── BMAG.smx               ★ 16 模块合一插件 —— **不入库**,构建/CI 产出后放这里
+│   │   │   ├── BMAG.smx               ★ 17 模块合一插件 —— **不入库**,构建/CI 产出后放这里
 │   │   │   ├── bms_rpgReloadFix.smx   第三方:RPG 换弹修复
 │   │   │   ├── bms_weapon_tauStuckFix.smx 第三方:tau 低弹药卡枪修复
 │   │   │   ├── is_weaponfx.smx        第三方:武器动画预热
@@ -83,7 +83,7 @@ Black Mesa (黑山起源)的 SourceMod **比赛服整合插件**
 │                                  mapcycle_ffa/tdm.txt、server_match.cfg、
 │                                  server_match_post.cfg)
 ├── smx_analysis/                 构建流水线与源码(**不上服务器**)
-│   ├── merge.py                  把 16 个模块源码合并成 BMAG.sp(唯一的构建入口)
+│   ├── merge.py                  把 17 个模块源码合并成 BMAG.sp(唯一的构建入口)
 │   ├── ci_check.py               CI 门禁:模块集 / 残留符号 / 警告基线
 │   ├── fix_merge.py              merge.py 的补丁工具
 │   ├── sig_check.py              签名抗重定位校验(见"从源码构建")
@@ -102,7 +102,7 @@ Black Mesa (黑山起源)的 SourceMod **比赛服整合插件**
 │   │                             crosshair_*、wpn_dump、*_binscan 等)
 │   ├── .gitignore                本目录的忽略规则
 │   └── src/scripting/            纯构建输入
-│       ├── plugins/              **只在编的 16 个模块**的源码(其余已删除,见文首)
+│       ├── plugins/              **只在编的 17 个模块**的源码(其余已删除,见文首)
 │       ├── include/              编译用 SourceMod include = 官方 1.12.0.7255 原样
 │       │                         (唯一额外文件是 socket.inc,官方包不含 socket)
 │       ├── BMAG/                 merge.py / spcomp 的产物目录 —— **整个目录不入库**
